@@ -16,9 +16,11 @@
 		overflow: hidden;
 		font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
 	}
-	#map { height: 86vh; width: 100%; position: relative; z-index: 0; }
-	#scrollbar { height: 14vh; background: #c7ecee; display: grid; place-items: center; position: relative; z-index: 2500; }
-	#factBox { position: fixed; bottom: 16vh; left: 50%; transform: translateX(-50%); background: #fff; padding: 1.1rem 1.3rem; border-radius: 16px; font-size: 1.35rem; box-shadow: 0 8px 24px rgb(0 0 0 / .25); max-width: 84vw; text-align: center; display: none; z-index: 3000; }
+	#map { height: 100vh; width: 100%; position: relative; z-index: 0; }
+@supports (height: 100svh) { #map { height: 100svh; } }
+@supports (height: 100dvh) { #map { height: 100dvh; } }
+	#scrollbar { position: fixed; left: 0; right: 0; bottom: 0; background: #c7ecee; display: grid; place-items: center; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); z-index: 2500; box-shadow: 0 -6px 16px rgba(0,0,0,.15); }
+	#factBox { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--barH, 96px) + max(16px, env(safe-area-inset-bottom))); background: #fff; padding: 1.1rem 1.3rem; border-radius: 16px; font-size: 1.35rem; box-shadow: 0 8px 24px rgb(0 0 0 / .25); max-width: 84vw; text-align: center; display: none; z-index: 3000; }
 	.badge { position: fixed; top: .5rem; left: 50%; transform: translateX(-50%); background:#fff; padding:.35rem .65rem; border-radius: 999px; font-weight:600; box-shadow:0 2px 8px rgb(0 0 0 /.2); z-index: 3000; pointer-events: none; }
 	.truck-icon { }
 	.truck-flip { display:inline-block; transform-origin:center bottom; }
@@ -145,6 +147,11 @@ let lastFactTime = 0;
 function showFact(text){ const now = Date.now(); if(now - lastFactTime < 2000) return; lastFactTime = now; factBox.textContent = text; factBox.style.display = 'block'; clearTimeout(showFact._t); showFact._t = setTimeout(()=>{ factBox.style.display='none'; }, 3500); }
 const progress = document.getElementById('progress');
 const badge = document.getElementById('badge');
+// Keep a CSS var in sync with the actual control bar height so overlays stay above it
+function syncBarHeight(){ const bar = document.getElementById('scrollbar'); if(bar){ document.documentElement.style.setProperty('--barH', bar.offsetHeight + 'px'); } }
+window.addEventListener('load', syncBarHeight);
+window.addEventListener('resize', syncBarHeight);
+if (window.visualViewport) { window.visualViewport.addEventListener('resize', syncBarHeight); }
 const goBtn = document.getElementById('goBtn');
 const backBtn = document.getElementById('backBtn');
 
