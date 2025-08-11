@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Package Adventure Map</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+<style>
+	:root {
+		--future: #9aa3a7;
+		--revealed: #25a244; /* friendly green */
+	}
+	body {
+		margin: 0;
+		background: #dff9fb;
+		overflow: hidden;
+		font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+	}
+	#map { height: 86vh; width: 100%; position: relative; z-index: 0; }
+	#scrollbar { height: 14vh; background: #c7ecee; display: grid; place-items: center; position: relative; z-index: 2500; }
+	#factBox { position: fixed; bottom: 16vh; left: 50%; transform: translateX(-50%); background: #fff; padding: 1.1rem 1.3rem; border-radius: 16px; font-size: 1.35rem; box-shadow: 0 8px 24px rgb(0 0 0 / .25); max-width: 84vw; text-align: center; display: none; z-index: 3000; }
+	.badge { position: fixed; top: .5rem; left: 50%; transform: translateX(-50%); background:#fff; padding:.35rem .65rem; border-radius: 999px; font-weight:600; box-shadow:0 2px 8px rgb(0 0 0 /.2); z-index: 3000; pointer-events: none; }
+	.truck-icon { }
+	.truck-flip { display:inline-block; transform-origin:center bottom; }
+	.truck-gfx { font-size: 64px; line-height: 64px; color: #1e66f5; text-shadow: 0 2px 0 #fff; will-change: transform; display: inline-block; transform-origin: center bottom; }
+
+	/* Kid polish: animations + loader */
+	.truck-gfx.idle { animation: bob 1.6s ease-in-out infinite; }
+	.truck-gfx.moving { animation: sway 0.6s ease-in-out infinite; }
+	@keyframes bob { 0%,100%{ transform: translateY(0) } 50%{ transform: translateY(-4px) } }
+	@keyframes sway { 0%{ transform: translateY(0) rotate(-2deg) } 50%{ transform: translateY(-2px) rotate(2deg) } 100%{ transform: translateY(0) rotate(-2deg) } }
+	#loading { position: fixed; inset: 0; background:#faf7f2; display: grid; place-items: center; z-index: 4000; opacity: 1; transition: opacity .4s ease; pointer-events: none; }
+	#loading.hidden { opacity: 0; }
+	.loader-wrap { position: relative; width: 100vw; height: 100vh; overflow: hidden; }
+	.loader-path { position:absolute; left:0; top:0; width:100vw; height:100vh; pointer-events:none; animation: driveX 4s linear infinite alternate; }
+	.loader-truck { position:absolute; left:0; transform-origin:center bottom; will-change: transform; }
+	.loader-gfx { font-size:64px; line-height:64px; color:#8b5a2b; filter: drop-shadow(0 2px 0 #fff); animation: bounceY 0.9s ease-in-out infinite; display:inline-block; }
+	
+	@keyframes driveX { from { transform: translateX(-10vw) } to { transform: translateX(101vw) } }
+	@keyframes bounceY { 0%,100%{ transform: translateY(0) } 50%{ transform: translateY(-6px) } }
+
+	/* Bigger, finger-friendly timeline thumb */
+	#progress { 
+		-webkit-appearance: none; appearance: none; 
+		height: 56px; /* big hit target */
+		background: transparent; 
+		touch-action: none;
+		cursor: pointer;
+	}
+	#progress:focus { outline: none; }
+	/* WebKit */
+	#progress::-webkit-slider-runnable-track { height: 16px; background: #d4eef6; border-radius: 999px; }
+	#progress::-webkit-slider-thumb {
+		-webkit-appearance: none; appearance: none;
+		width: 56px; height: 56px; border-radius: 50%;
+		background: #fff; border: 0; box-shadow: 0 2px 8px rgba(0,0,0,.25);
+		margin-top: calc((16px - 56px)/2);
+		background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64"><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-size="44" fill="%231e66f5">⛟</text></svg>');
+		background-repeat: no-repeat; background-position: center; background-size: 74% 74%;
+		transition: transform .08s ease;
+	}
+	#progress:active::-webkit-slider-thumb { transform: scale(1.06); }
+	/* Firefox */
+	#progress::-moz-range-track { height: 16px; background: #d4eef6; border: none; border-radius: 999px; }
+	#progress::-moz-range-thumb { width: 56px; height: 56px; border-radius: 50%; background: #fff; border: 0; box-shadow: 0 2px 8px rgba(0,0,0,.25); background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64"><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-size="44" fill="%231e66f5">⛟</text></svg>'); background-repeat: no-repeat; background-position: center; background-size: 74% 74%; }
+	/* IE/Edge (legacy) */
+	#progress::-ms-track { height: 16px; background: transparent; border-color: transparent; color: transparent; }
+	#progress::-ms-fill-lower, #progress::-ms-fill-upper { background: #d4eef6; border-radius: 999px; }
+	#progress::-ms-thumb { width: 56px; height: 56px; border-radius: 50%; background: #fff; border: 0; box-shadow: 0 2px 8px rgba(0,0,0,.25); background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64"><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-size="44" fill="%231e66f5">⛟</text></svg>'); background-repeat: no-repeat; background-position: center; background-size: 74% 74%; }
+</style>
+</head>
+<body>
+<div id="loading" aria-live="polite">
+	<div class="loader-wrap">
+		<div id="loaderPath" class="loader-path">
+			<div id="loaderTruck" class="loader-truck"><span class="loader-gfx">⛟</span></div>
+		</div>
+	</div>
+	<div style="position:absolute; bottom:8vh; width:100%; text-align:center; font-weight:600; color:#6b5f52;">Loading your road adventure…</div>
+</div>
+<div id="map"></div>
+<div id="scrollbar">
+	<div style="display:flex; gap:12px; align-items:center; width:92%">
+		<button id="backBtn" aria-label="Go back" style="font-size:24px; padding:.6rem 1rem; border-radius:12px; border:none; box-shadow:0 2px 8px rgba(0,0,0,.2); background:#fff;">◀</button>
+		<input type="range" id="progress" min="0" max="1000" value="0" step="1" aria-label="Truck progress" style="flex:1" />
+		<button id="goBtn" aria-label="Go forward" style="font-size:24px; padding:.6rem 1rem; border-radius:12px; border:none; box-shadow:0 2px 8px rgba(0,0,0,.2); background:#fff;">▶</button>
+	</div>
+</div>
+<div id="factBox" role="status" aria-live="polite"></div>
+<div class="badge" id="badge">On the way!</div>
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+<script>
+// --- Data ---
+const stops = [
+	{ name: 'Spokane, WA', coords: [47.6588, -117.4260], fact: 'Spokane, WA: Surpise all packed and the truck is off. Spokane has the largest downtown waterfall in the U.S.!' },
+	{ name: 'Seattle, WA', coords: [47.6062, -122.3321], fact: 'Seattle, WA: We took a cruise to Alaska from Seattle to see big mountains.' },
+	{ name: 'Portland, OR', coords: [45.5152, -122.6784], fact: 'Portland, OR: loves bridges—lots of pretty ones over the Willamette River!' },
+	{ name: 'Hermiston, OR', coords: [45.8401, -119.2880], fact: 'Hermiston, OR: Hermiston is famous for extra-sweet watermelons.' },
+	{ name: 'Salt Lake City, UT', coords: [40.7608, -111.8910], fact: 'Salt Lake City, UT: A super-salty lake helps you float like a pool toy.' },
+	{ name: 'San Antonio, TX', coords: [29.4241, -98.4936], fact: 'San Antonio, TX: Remember The Alamo! A real Texas history spot.' },
+	{ name: 'Austin, TX', coords: [30.2672, -97.7431], fact: 'Austin, TX: Aunt Rita lives there in Austin.' },
+	{ name: 'Columbiana, AL', coords: [33.1782, -86.6072], fact: 'Columbiana, AL: PlayOnCon—our road trip adventure!' },
+	{ name: 'Covington, GA', coords: [33.5968, -83.8602], fact: 'Covington, GA: The big grass square where you and mommy got colorful T-shirts.' },
+	{ name: 'Jacksonville, FL', coords: [30.3322, -81.6557], fact: 'Jacksonville, FL: Miles and miles of shoreline for sandcastle dreams.' },
+	{ name: 'Lake Buena Vista, FL (Disney World)', coords: [28.3852, -81.5639], fact: "Disney World is Mickey's House!" },
+	{ name: 'Winter Haven, FL (LEGOLAND)', coords: [28.0222, -81.7329], fact: "LEGOLAND: Let's build a new world together!" },
+	{ name: 'Riviera Beach, FL', coords: [26.7753, -80.0581], fact: 'Riviera Beach, FL: Crystal-clear water—fish can play peekaboo!' },
+	{ name: 'Delray Beach, FL (Home!)', coords: [26.4437, -80.1358], fact: 'Delray Beach, FL: Almost here!' }
+];
+const bonusFacts = [
+	'Look! Big trucks like to follow long, straight highways.',
+	'Birds-eye view: see the tiny rivers and lakes?',
+	'Florida is shaped like a giant slide—wheee!',
+	'Texas is so big the truck takes a snack break.',
+	'Blue = our truck, Green = the road we have traveled.',
+	'Can you spot a city that starts with J? (Jacksonville!)'
+];
+// Location-tied landmarks along the path (approximate)
+const landmarks = [
+	{ coords:[45.85, -119.35], text:'The Columbia River is a super-wide, mighty river.' },
+	{ coords:[41.10, -112.60], text:'That big shiny water is the Great Salt Lake.' },
+	{ coords:[29.425, -98.490], text:'San Antonio’s River Walk twists right through downtown.' },
+	{ coords:[30.39, -82.90], text:'Rolling over the Suwannee River—sing it if you know it!' },
+	{ coords:[30.31, -81.65], text:'The St. Johns River flows north—surprise!' },
+	{ coords:[26.77, -80.04], text:'Peanut Island sits near Riviera Beach—boats everywhere!' },
+	{ coords:[26.94, -80.08], text:'Jupiter Lighthouse keeps watch by the ocean.' }
+];
+
+// --- Map setup ---
+const map = L.map('map', { zoomControl: true, tap: true }).setView([39.5, -98.35], 4);
+const base = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 });
+base.addTo(map);
+let futureLine = L.polyline([], { color: getComputedStyle(document.documentElement).getPropertyValue('--future').trim(), weight: 6 }).addTo(map);
+let revealedLine = L.polyline([], { color: getComputedStyle(document.documentElement).getPropertyValue('--revealed').trim(), weight: 8 }).addTo(map);
+const truckIcon = L.divIcon({ className: 'truck-icon', html: '<span class="truck-flip"><span class="truck-gfx idle">⛟</span></span>', iconSize: [64,64], iconAnchor: [32,40] });
+let truck = L.marker(stops[0].coords, { icon: truckIcon, keyboard: false }).addTo(map);
+
+// --- Helpers ---
+function haversine(a, b){ const R=6371000; const toRad = d => d*Math.PI/180; const dLat = toRad(b[0]-a[0]); const dLon = toRad(b[1]-a[1]); const sLat = toRad(a[0]); const sLat2 = toRad(b[0]); const h = Math.sin(dLat/2)**2 + Math.cos(sLat)*Math.cos(sLat2)*Math.sin(dLon/2)**2; return 2*R*Math.asin(Math.sqrt(h)); }
+function cumulativeDistances(points){ let cum=[0]; for(let i=1;i<points.length;i++){ cum[i]=cum[i-1]+haversine(points[i-1], points[i]); } return cum; }
+function pointAtDistance(points, cum, d){ if(d<=0) return points[0]; if(d>=cum[cum.length-1]) return points[points.length-1]; let i=1; while(cum[i] < d) i++; const segStart = points[i-1], segEnd = points[i]; const segDist = cum[i]-cum[i-1]; const t = (d - cum[i-1]) / segDist; return [ segStart[0] + (segEnd[0]-segStart[0])*t, segStart[1] + (segEnd[1]-segStart[1])*t ]; }
+async function buildRoute(){ const allCoords=[]; for(let i=0;i<stops.length-1;i++){ const a=stops[i].coords, b=stops[i+1].coords; const url=`https://router.project-osrm.org/route/v1/driving/${a[1]},${a[0]};${b[1]},${b[0]}?overview=full&geometries=geojson`; try { const res = await fetch(url); const json = await res.json(); const coords = json.routes[0].geometry.coordinates.map(([lng,lat])=>[lat,lng]); if(i>0) coords.shift(); allCoords.push(...coords); } catch(e){ if(i>0) allCoords.pop(); allCoords.push(stops[i].coords, stops[i+1].coords); } } return allCoords; }
+const factBox = document.getElementById('factBox');
+let lastFactTime = 0;
+function showFact(text){ const now = Date.now(); if(now - lastFactTime < 2000) return; lastFactTime = now; factBox.textContent = text; factBox.style.display = 'block'; clearTimeout(showFact._t); showFact._t = setTimeout(()=>{ factBox.style.display='none'; }, 3500); }
+const progress = document.getElementById('progress');
+const badge = document.getElementById('badge');
+const goBtn = document.getElementById('goBtn');
+const backBtn = document.getElementById('backBtn');
+
+// --- Main ---
+(async function init(){
+	// Loader: set random Y and scale based on Y
+	const loader = document.getElementById('loading');
+	const loaderPath = document.getElementById('loaderPath');
+	const loaderTruck = document.getElementById('loaderTruck');
+	let loaderDirRight = true; // start random direction
+	
+	function retargetLoader(){
+		const vh = Math.max(document.documentElement.clientHeight || 0, window.innerHeight || 0);
+		const truckH = 64; // px emoji baseline
+		const minY = truckH; // keep wheels from clipping top
+		const maxY = vh - 0.55*truckH; // keep wheels on the ground
+		const y = Math.random() * (maxY - minY) + minY;
+		const t = (y - minY) / (maxY - minY); // 0..1 top->bottom
+		const scale = 0.8 + 0.3 * t; // 0.8 at top -> 1.1 near bottom
+		loaderPath.style.top = y + 'px';
+		loaderTruck.style.transformOrigin = 'center bottom';
+		loaderTruck.style.transform = (loaderDirRight ? '' : 'scaleX(-1) ') + `scale(${scale})`;
+	}
+
+	// On each horizontal pass, flip facing + pick new Y & scale
+	loaderPath.addEventListener('animationiteration', (event) => {
+		if (event && event.animationName && event.animationName !== 'driveX') return; // ignore the bounce animation
+		loaderDirRight = !loaderDirRight;
+		retargetLoader();
+	});
+	// Keep scaling believable on resize
+	window.addEventListener('resize', retargetLoader);
+	retargetLoader(); // pick new Y + scale
+
+	// Build road-following route
+	const roadCoords = await buildRoute();
+	futureLine.setLatLngs(roadCoords);
+	revealedLine.setLatLngs([roadCoords[0]]);
+	// Calmer initial zoom near the truck
+	map.setView(roadCoords[0], 7, { animate: true, duration: 0.6 });
+
+	// Distances + triggers
+	const cum = cumulativeDistances(roadCoords);
+	const total = cum[cum.length-1];
+	const triggers = [];
+	for (let s of stops) { triggers.push({ point: s.coords, text: s.fact, radius: 20000 }); }
+	for (let l of landmarks) { triggers.push({ point: l.coords, text: l.text, radius: 25000 }); }
+
+	// Fade out loader once tiles are ready
+	await new Promise(resolve => { base.on('load', resolve); });
+	loader.classList.add('hidden');
+	setTimeout(()=> loader.remove(), 450);
+
+	// Smooth movement helpers
+	let lastVal = Number(progress.value);
+	let dragging = false;
+	let prevLng = null;
+	function applyProgress(val) {
+		const d = (val/1000) * total;
+		const pos = pointAtDistance(roadCoords, cum, d);
+		truck.setLatLng(pos);
+		let i = 0; while(i<cum.length && cum[i] < d) i++;
+		const partial = roadCoords.slice(0, Math.max(1,i));
+		partial.push(pos);
+		revealedLine.setLatLngs(partial);
+		badge.textContent = val < 990 ? 'On the way!' : 'Almost there!';
+		map.panTo(pos, { animate: true, duration: 0.2 });
+		const el = truck.getElement(); if(el){
+			const flip = el.querySelector('.truck-flip');
+			const gfx = el.querySelector('.truck-gfx');
+			if(gfx){
+				const moving = Math.abs(val - lastVal) > 1;
+				gfx.classList.toggle('moving', moving);
+				gfx.classList.toggle('idle', !moving);
+			}
+			if(flip && prevLng !== null){ const dirRight = pos[1] > prevLng; flip.style.transform = dirRight ? '' : 'scaleX(-1)'; }
+		}
+		prevLng = pos[1];
+		lastVal = val;
+		for(const trg of triggers){ if(haversine(pos, trg.point) < trg.radius){ showFact(trg.text); break; } }
+	}
+	function smoothSeek(targetVal) {
+		const start = Number(progress.value);
+		const delta = targetVal - start;
+		const dur = 350;
+		const t0 = performance.now();
+		function step(now){
+			const t = Math.min(1, (now - t0)/dur);
+			const e = t*(2 - t);
+			const v = start + delta*e;
+			progress.value = v;
+			applyProgress(v);
+			if (t < 1) requestAnimationFrame(step);
+		}
+		requestAnimationFrame(step);
+	}
+
+	// Controls
+	progress.addEventListener('pointerdown', ()=> dragging = true);
+	progress.addEventListener('pointerup', ()=> dragging = false);
+	progress.addEventListener('input', ()=> { if (dragging) { applyProgress(Number(progress.value)); } });
+	progress.addEventListener('change', ()=> { smoothSeek(Number(progress.value)); });
+	goBtn.addEventListener('click', ()=> { smoothSeek(Math.min(1000, Number(progress.value)+25)); });
+	backBtn.addEventListener('click', ()=> { smoothSeek(Math.max(0, Number(progress.value)-25)); });
+
+	// Kick off
+	applyProgress(Number(progress.value));
+	showFact("Let's follow the blue truck to your Surprise!");
+})();
+</script>
+</body>
+</html>
